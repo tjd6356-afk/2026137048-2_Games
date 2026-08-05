@@ -18,6 +18,9 @@ public class WorkingClickable : MonoBehaviour
     public WaypointPath workPath;
     public WaypointPath returnPath;
 
+    [Header("WorkBox 생산")]
+    public WorkBoxProducer workBoxProducer;
+
     public float workTime = 5f;
 
     private Camera mainCamera;

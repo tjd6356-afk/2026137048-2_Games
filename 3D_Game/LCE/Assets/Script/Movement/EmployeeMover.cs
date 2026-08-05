@@ -29,7 +29,12 @@ public class EmployeeMover : MonoBehaviour
 
     private WorkingClickable currentWorking;
 
-    private WorkType currentWorkType;
+    public WorkingClickable CurrentWorking
+    {
+        get { return currentWorking; }
+    }
+
+    private WorkType currentWorkType = WorkType.None;
 
     void Update()
     {
@@ -90,6 +95,8 @@ public class EmployeeMover : MonoBehaviour
         currentPointIndex = 0;
 
         IsMoving = true;
+
+        OnPathFinished = null;
     }
 
     public void StartWork(
@@ -189,6 +196,12 @@ public class EmployeeMover : MonoBehaviour
                 State = EmployeeState.Idle;
 
                 currentWorking = null;
+                currentPath = null;
+
+                workPath = null;
+                returnPath = null;
+
+                currentWorkType = WorkType.None;
 
                 break;
         }
