@@ -60,7 +60,16 @@ public class WorkingSelectPanelUI : MonoBehaviour
         if (currentWorking == null)
             return;
 
-        
+        if (pendingEmployees == null || pendingEmployees.Count == 0)
+            return;
+
+        foreach (Selectable employee in pendingEmployees)
+        {
+            if (employee == null)
+                continue;
+
+            employee.StartWorking(currentWorking, type);
+        }
 
         ClosePanel();
     }
