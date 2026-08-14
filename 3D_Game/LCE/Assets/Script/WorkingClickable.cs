@@ -70,13 +70,30 @@ public class WorkingClickable : MonoBehaviour
 
     void TryOpenPanel()
     {
-        if (selectionManager == null || targetPanel == null) return;
+        if (selectionManager == null ||
+            targetPanel == null)
+            return;
 
+        // ---------------------------------
+        // 이미 이 Working 때문에
+        // 패널이 열려 있다면 닫는다.
+        // ---------------------------------
+        if (targetPanel.IsOpenFor(this))
+        {
+            targetPanel.ClosePanel();
+            return;
+        }
+
+        // ---------------------------------
+        // 패널이 닫혀있다면 직원 선택 확인
+        // ---------------------------------
         var selected = selectionManager.GetSelected();
 
-        // 선택된 직원이 없으면 패널을 열지 않습니다.
-        if (selected == null || selected.Count == 0) return;
+        if (selected == null ||
+            selected.Count == 0)
+            return;
 
+        // 패널 열기
         targetPanel.Open(this, selected);
     }
     public WaypointPath GetPath(WorkType type)

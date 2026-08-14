@@ -25,16 +25,45 @@ public class WorkingSelectPanelUI : MonoBehaviour
     }
 
     // WorkingClickable에서 호출합니다. 패널을 열고, 어떤 직원들에게 작업 명령을 내릴지 기록해둡니다.
-    public void Open(WorkingClickable working, List<Selectable> employees)
+    public void Open(
+    WorkingClickable working,
+    List<Selectable> employees)
     {
+        if (working == null)
+            return;
+
+        if (employees == null || employees.Count == 0)
+            return;
+
         currentWorking = working;
 
         pendingEmployees.Clear();
-        pendingEmployees.AddRange(employees);
+
+        // 선택된 직원 중 첫 번째 유효한 직원 1명만 저장
+        foreach (Selectable employee in employees)
+        {
+            if (employee == null)
+                continue;
+
+            pendingEmployees.Add(employee);
+            break;
+        }
+
+        // 유효한 직원이 없으면 열지 않음
+        if (pendingEmployees.Count == 0)
+        {
+            currentWorking = null;
+            return;
+        }
 
         gameObject.SetActive(true);
     }
 
+    public bool IsOpenFor(WorkingClickable working)
+    {
+        return gameObject.activeSelf &&
+               currentWorking == working;
+    }
     public void AssignRed()
     {
         Assign(WorkType.Red);
@@ -60,15 +89,19 @@ public class WorkingSelectPanelUI : MonoBehaviour
         if (currentWorking == null)
             return;
 
-        if (pendingEmployees == null || pendingEmployees.Count == 0)
+        if (pendingEmployees == null ||
+            pendingEmployees.Count == 0)
             return;
 
-        foreach (Selectable employee in pendingEmployees)
-        {
-            if (employee == null)
-                continue;
+        // 첫 번째 직원 1명만 작업에 배치
+        Selectable employee = pendingEmployees[0];
 
-            employee.StartWorking(currentWorking, type);
+        if (employee != null)
+        {
+            employee.StartWorking(
+                currentWorking,
+                type
+            );
         }
 
         ClosePanel();
