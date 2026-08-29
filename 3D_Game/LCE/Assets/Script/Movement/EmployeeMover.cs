@@ -34,7 +34,14 @@ public class EmployeeMover : MonoBehaviour
         get { return currentWorking; }
     }
 
+    private EmployeeStats stats;
+
     private WorkType currentWorkType = WorkType.None;
+
+    private void Awake()
+    {
+        stats = GetComponent<EmployeeStats>();
+    }
 
     void Update()
     {
@@ -56,9 +63,7 @@ public class EmployeeMover : MonoBehaviour
 
                 if (workTimer <= 0f)
                 {
-                    State = EmployeeState.WalkingHome;
-
-                    MoveAlongPath(returnPath);
+                    ProduceOneBox();
                 }
 
                 break;
@@ -100,19 +105,24 @@ public class EmployeeMover : MonoBehaviour
     }
 
     public void StartWork(
-     WorkingClickable working,
-     WorkType type)
+    WorkingClickable working,
+    WorkType type)
     {
-        currentWorking = working;
+        if (working == null)
+            return;
 
+
+        currentWorking = working;
         currentWorkType = type;
+
 
         workPath = working.workPath;
         returnPath = working.returnPath;
 
-        workTimer = working.workTime;
 
+        // 처음에는 작업장으로 이동
         State = EmployeeState.WalkingToWork;
+
 
         MoveAlongPath(workPath);
     }
@@ -130,7 +140,17 @@ public class EmployeeMover : MonoBehaviour
         Vector3 direction = (target.position - transform.position).normalized;
 
         // 이동
-        transform.position += direction * moveSpeed * Time.deltaTime;
+        float finalMoveSpeed = moveSpeed;
+
+        if (stats != null)
+        {
+            finalMoveSpeed *= stats.MoveSpeedMultiplier;
+        }
+
+        transform.position +=
+            direction *
+            finalMoveSpeed *
+            Time.deltaTime;
 
         float distance =
             Vector3.Distance(
@@ -187,7 +207,12 @@ public class EmployeeMover : MonoBehaviour
         {
             case EmployeeState.WalkingToWork:
 
-                State = EmployeeState.Working;
+                State =
+                    EmployeeState.Working;
+
+                // 첫 WorkBox 생산 타이머 시작
+                workTimer =
+                    GetWorkTime();
 
                 break;
 
@@ -230,5 +255,133 @@ public class EmployeeMover : MonoBehaviour
         Gizmos.DrawLine(
             transform.position,
             target.position);
+    }
+
+    private float GetWorkTime()
+    {
+        if (currentWorking == null)
+            return 1f;
+
+
+        float baseTime =
+            currentWorking.workTime;
+
+
+        // EmployeeStats가 없다면
+        // 기본 작업 시간 그대로 사용
+        if (stats == null)
+            return baseTime;
+
+
+        return
+            baseTime *
+            stats.WorkTimeMultiplier;
+    }
+
+    private bool RollWorkSuccess()
+    {
+        // Stats가 없으면 임시로 무조건 성공
+        if (stats == null)
+            return true;
+
+
+        float randomValue =
+            UnityEngine.Random.value;
+
+
+        return
+            randomValue <=
+            stats.WorkSuccessChance;
+    }
+
+    private void ProduceOneBox()
+    {
+        if (currentWorking == null)
+            return;
+
+
+        WorkBoxProducer producer =
+            currentWorking.workBoxProducer;
+
+
+        if (producer == null)
+        {
+            Debug.LogWarning(
+                currentWorking.gameObject.name +
+                " : WorkBoxProducer가 연결되어 있지 않습니다.");
+
+            FinishWork();
+
+            return;
+        }
+
+
+        // 이미 최대 생산량이면 종료
+        if (producer.IsFull)
+        {
+            FinishWork();
+
+            return;
+        }
+
+
+        // =========================================
+        // 성공률 판정
+        // =========================================
+
+        bool success =
+            RollWorkSuccess();
+
+
+        // 성공 → WorkBox
+        // 실패 → FallBox
+        producer.Produce(success);
+
+
+        // =========================================
+        // 최대 개수 도달 확인
+        // =========================================
+
+        if (producer.IsFull)
+        {
+            FinishWork();
+
+            return;
+        }
+
+
+        // =========================================
+        // 다음 박스를 위한 타이머 재시작
+        // =========================================
+
+        workTimer =
+            GetWorkTime();
+    }
+
+    private void FinishWork()
+    {
+        State =
+            EmployeeState.WalkingHome;
+
+
+        if (returnPath != null &&
+            returnPath.PointCount > 0)
+        {
+            MoveAlongPath(returnPath);
+        }
+        else
+        {
+            // 복귀 경로가 없으면 바로 Idle
+            State =
+                EmployeeState.Idle;
+
+            currentWorking = null;
+
+            workPath = null;
+            returnPath = null;
+
+            currentWorkType =
+                WorkType.None;
+        }
     }
 }

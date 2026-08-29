@@ -11,9 +11,10 @@ GameObject:
   - component: {fileID: 100164514978062190}
   - component: {fileID: 8204792112275408642}
   - component: {fileID: 1422845570561142068}
+  - component: {fileID: 4568054852646178711}
   - component: {fileID: 2480203191209089949}
   - component: {fileID: -6465929632166685517}
-  - component: {fileID: 4568054852646178711}
+  - component: {fileID: -4154905865670108508}
   m_Layer: 0
   m_Name: Employee
   m_TagString: Untagged
@@ -95,6 +96,29 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!136 &4568054852646178711
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 126621721629418856}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.5
+  m_Height: 2
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &2480203191209089949
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -121,30 +145,24 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EmployeeMover
   moveSpeed: 3
+  rotationSpeed: 10
   drawTarget: 1
---- !u!136 &4568054852646178711
-CapsuleCollider:
+--- !u!114 &-4154905865670108508
+MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 126621721629418856}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
   m_Enabled: 1
-  serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 2
-  m_Direction: 1
-  m_Center: {x: 0, y: 0, z: 0}
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eca18fdac3fa2734daab3b2dae4d476f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EmployeeStats
+  courage: 1
+  wisdom: 1
+  temperance: 1
+  justice: 1
 --- !u!1 &432703385379015726
 GameObject:
   m_ObjectHideFlags: 0
