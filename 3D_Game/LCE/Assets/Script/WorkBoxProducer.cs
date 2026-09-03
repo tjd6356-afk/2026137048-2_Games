@@ -11,99 +11,114 @@ public class WorkBoxProducer : MonoBehaviour
     [Tooltip("작업 실패 시 생성되는 FallBox")]
     public GameObject fallBoxPrefab;
 
-    [Tooltip("박스가 생성될 기준 위치")]
+    [Tooltip("박스가 생성될 위치")]
     public Transform spawnPoint;
 
 
     [Header("생산 설정")]
 
-    [Tooltip("한 번의 작업에서 생성할 최대 박스 수")]
-    public int maxWorkBox = 10;
+    [Tooltip("한 번의 작업에서 실행되는 최대 생산 횟수")]
+    public int maxProductionCount = 10;
 
-    [Tooltip("박스를 위쪽으로 쌓을 간격")]
-    public float boxSpacing = 0.6f;
+    [Tooltip("박스가 위쪽으로 쌓이는 간격")]
+    public float boxSpacing = 0.5f;
 
 
-    // 성공 + 실패를 포함한 전체 생산 결과
+    // =====================================================
+    // 생산된 오브젝트
+    // =====================================================
+
     private List<GameObject> producedBoxes =
         new List<GameObject>();
 
 
     // 성공한 WorkBox 개수
-    private int successCount = 0;
+    private int workBoxCount = 0;
 
     // 실패한 FallBox 개수
-    private int failCount = 0;
+    private int fallBoxCount = 0;
+
+    // 성공 + 실패를 합친 전체 생산 횟수
+    private int totalProducedCount = 0;
 
 
     // =====================================================
-    // 현재 전체 생산 개수
+    // 외부에서 읽을 값
     // =====================================================
 
     public int CurrentWorkBoxCount
     {
         get
         {
-            return producedBoxes.Count;
+            return workBoxCount;
         }
     }
 
 
-    // =====================================================
-    // 최대 생산 개수
-    // =====================================================
+    public int CurrentFallBoxCount
+    {
+        get
+        {
+            return fallBoxCount;
+        }
+    }
 
+
+    public int TotalProducedCount
+    {
+        get
+        {
+            return totalProducedCount;
+        }
+    }
+
+
+    public int MaxProductionCount
+    {
+        get
+        {
+            return maxProductionCount;
+        }
+    }
+
+
+    // 기존 UI 호환용
     public int MaxWorkBox
     {
         get
         {
-            return maxWorkBox;
+            return maxProductionCount;
         }
     }
 
 
     // =====================================================
-    // 성공 / 실패 개수
+    // 작업 완료 여부
+    //
+    // 중요:
+    // WorkBox 개수가 아니라
+    // 성공 + 실패 전체 횟수로 판단
     // =====================================================
 
-    public int SuccessCount
+    public bool IsProductionComplete
     {
         get
         {
-            return successCount;
-        }
-    }
-
-
-    public int FailCount
-    {
-        get
-        {
-            return failCount;
+            return
+                totalProducedCount >=
+                maxProductionCount;
         }
     }
 
 
     // =====================================================
-    // 최대 생산량에 도달했는가?
-    // =====================================================
-
-    public bool IsFull
-    {
-        get
-        {
-            return producedBoxes.Count >= maxWorkBox;
-        }
-    }
-
-
-    // =====================================================
-    // 생산 결과 생성
+    // 하나 생산
     // =====================================================
 
     public void Produce(bool success)
     {
-        if (IsFull)
+        // 이미 최대 생산 횟수에 도달
+        if (IsProductionComplete)
             return;
 
 
@@ -111,7 +126,7 @@ public class WorkBoxProducer : MonoBehaviour
         {
             Debug.LogWarning(
                 gameObject.name +
-                " : SpawnPoint가 연결되어 있지 않습니다.");
+                " : Spawn Point가 연결되지 않았습니다.");
 
             return;
         }
@@ -120,17 +135,19 @@ public class WorkBoxProducer : MonoBehaviour
         GameObject prefab;
 
 
-        // -----------------------------------------
-        // 성공 / 실패에 따라 생성할 프리팹 결정
-        // -----------------------------------------
+        // =================================================
+        // 성공 / 실패에 따라 프리팹 선택
+        // =================================================
 
         if (success)
         {
-            prefab = workBoxPrefab;
+            prefab =
+                workBoxPrefab;
         }
         else
         {
-            prefab = fallBoxPrefab;
+            prefab =
+                fallBoxPrefab;
         }
 
 
@@ -138,18 +155,20 @@ public class WorkBoxProducer : MonoBehaviour
         {
             Debug.LogWarning(
                 gameObject.name +
-                " : 생성할 Prefab이 없습니다.");
+                " : 생성할 Prefab이 연결되지 않았습니다.");
 
             return;
         }
 
 
-        int index = producedBoxes.Count;
+        // =================================================
+        // 현재까지 생산한 전체 개수를 이용해
+        // 위쪽으로 순서대로 쌓음
+        // =================================================
 
+        int index =
+            totalProducedCount;
 
-        // -----------------------------------------
-        // SpawnPoint에서 위쪽(Y+)으로 쌓기
-        // -----------------------------------------
 
         Vector3 spawnPosition =
             spawnPoint.position +
@@ -164,52 +183,51 @@ public class WorkBoxProducer : MonoBehaviour
                 spawnPoint.rotation);
 
 
-        // -----------------------------------------
-        // 이름 설정
-        // -----------------------------------------
+        // =================================================
+        // 성공 / 실패 카운트
+        // =================================================
 
         if (success)
         {
-            successCount++;
+            workBoxCount++;
 
             newBox.name =
                 "WorkBox_" +
-                successCount;
+                workBoxCount;
         }
         else
         {
-            failCount++;
+            fallBoxCount++;
 
             newBox.name =
                 "FallBox_" +
-                failCount;
+                fallBoxCount;
         }
 
 
-        producedBoxes.Add(newBox);
+        // 성공이든 실패든
+        // 작업 자체는 한 번 수행했으므로 +1
+        totalProducedCount++;
 
 
-        // -----------------------------------------
-        // 디버그
-        // -----------------------------------------
+        producedBoxes.Add(
+            newBox);
 
-        if (success)
-        {
-            Debug.Log(
-                gameObject.name +
-                " : 작업 성공 / WorkBox 생성 " +
-                CurrentWorkBoxCount +
-                " / " +
-                MaxWorkBox);
-        }
-        else
-        {
-            Debug.Log(
-                gameObject.name +
-                " : 작업 실패 / FallBox 생성 " +
-                CurrentWorkBoxCount +
-                " / " +
-                MaxWorkBox);
-        }
+
+        // =================================================
+        // 확인용 로그
+        // =================================================
+
+        Debug.Log(
+            gameObject.name +
+            " 생산 결과 | " +
+            "WorkBox : " +
+            workBoxCount +
+            " | FallBox : " +
+            fallBoxCount +
+            " | 전체 : " +
+            totalProducedCount +
+            " / " +
+            maxProductionCount);
     }
 }

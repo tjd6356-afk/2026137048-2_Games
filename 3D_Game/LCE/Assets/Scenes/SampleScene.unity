@@ -2028,6 +2028,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 392708124426296975, guid: 7f6a6f151b232fc4ea93b36290eebb8f, type: 3}
+      propertyPath: fallBoxPrefab
+      value: 
+      objectReference: {fileID: 4745235020723213423, guid: a2e56f25657095244857d03785ae0da4, type: 3}
     - target: {fileID: 615770600364582860, guid: 7f6a6f151b232fc4ea93b36290eebb8f, type: 3}
       propertyPath: m_LocalPosition.x
       value: -16.5

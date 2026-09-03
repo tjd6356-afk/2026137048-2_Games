@@ -20,7 +20,8 @@ public class EmployeeMover : MonoBehaviour
 
     public bool IsMoving { get; private set; }
 
-    public EmployeeState State { get; private set; } = EmployeeState.Idle;
+    public EmployeeState State { get; private set; }
+        = EmployeeState.Idle;
 
     private WaypointPath workPath;
     private WaypointPath returnPath;
@@ -31,35 +32,52 @@ public class EmployeeMover : MonoBehaviour
 
     public WorkingClickable CurrentWorking
     {
-        get { return currentWorking; }
+        get
+        {
+            return currentWorking;
+        }
     }
 
     private EmployeeStats stats;
 
-    private WorkType currentWorkType = WorkType.None;
+    private WorkType currentWorkType =
+        WorkType.None;
+
 
     private void Awake()
     {
-        stats = GetComponent<EmployeeStats>();
+        stats =
+            GetComponent<EmployeeStats>();
     }
+
 
     void Update()
     {
         switch (State)
         {
             case EmployeeState.Idle:
+
                 break;
+
 
             case EmployeeState.WalkingToWork:
 
                 Move();
-                Rotate();
+
+                // Move() 안에서 경로가 끝날 수 있으므로
+                // 아직 이동 중일 때만 회전
+                if (IsMoving)
+                {
+                    Rotate();
+                }
 
                 break;
 
+
             case EmployeeState.Working:
 
-                workTimer -= Time.deltaTime;
+                workTimer -=
+                    Time.deltaTime;
 
                 if (workTimer <= 0f)
                 {
@@ -68,14 +86,22 @@ public class EmployeeMover : MonoBehaviour
 
                 break;
 
+
             case EmployeeState.WalkingHome:
 
                 Move();
-                Rotate();
+
+                // 마찬가지로 경로가 끝난 뒤
+                // Rotate가 실행되지 않도록 방지
+                if (IsMoving)
+                {
+                    Rotate();
+                }
 
                 break;
         }
     }
+
 
     public enum EmployeeState
     {
@@ -88,15 +114,36 @@ public class EmployeeMover : MonoBehaviour
         WalkingHome
     }
 
-    public void MoveAlongPath(WaypointPath path)
+
+    // =====================================================
+    // 경로 이동 시작
+    // =====================================================
+
+    public void MoveAlongPath(
+        WaypointPath path)
     {
         if (path == null)
+        {
+            Debug.LogWarning(
+                gameObject.name +
+                " : 이동할 WaypointPath가 없습니다.");
+
             return;
+        }
+
 
         if (path.PointCount == 0)
+        {
+            Debug.LogWarning(
+                path.gameObject.name +
+                " : Waypoint가 하나도 없습니다.");
+
             return;
+        }
+
 
         currentPath = path;
+
         currentPointIndex = 0;
 
         IsMoving = true;
@@ -104,64 +151,124 @@ public class EmployeeMover : MonoBehaviour
         OnPathFinished = null;
     }
 
+
+    // =====================================================
+    // 작업 시작
+    // =====================================================
+
     public void StartWork(
-    WorkingClickable working,
-    WorkType type)
+        WorkingClickable working,
+        WorkType type)
     {
         if (working == null)
             return;
 
 
-        currentWorking = working;
-        currentWorkType = type;
+        currentWorking =
+            working;
+
+        currentWorkType =
+            type;
 
 
-        workPath = working.workPath;
-        returnPath = working.returnPath;
+        workPath =
+            working.workPath;
+
+        returnPath =
+            working.returnPath;
 
 
-        // 처음에는 작업장으로 이동
-        State = EmployeeState.WalkingToWork;
+        State =
+            EmployeeState.WalkingToWork;
 
 
-        MoveAlongPath(workPath);
+        MoveAlongPath(
+            workPath);
     }
+
+
+    // =====================================================
+    // 이동
+    // =====================================================
 
     private void Move()
     {
-        Transform target = currentPath.GetPoint(currentPointIndex);
+        if (currentPath == null)
+        {
+            Debug.LogWarning(
+                gameObject.name +
+                " : currentPath가 null입니다.");
+
+            Stop();
+
+            return;
+        }
+
+
+        if (currentPointIndex < 0 ||
+            currentPointIndex >=
+            currentPath.PointCount)
+        {
+            Stop();
+
+            return;
+        }
+
+
+        Transform target =
+            currentPath.GetPoint(
+                currentPointIndex);
+
 
         if (target == null)
         {
             Stop();
+
             return;
         }
 
-        Vector3 direction = (target.position - transform.position).normalized;
 
-        // 이동
-        float finalMoveSpeed = moveSpeed;
+        Vector3 direction =
+            (
+                target.position -
+                transform.position
+            ).normalized;
+
+
+        // ===============================
+        // 정의 스탯에 따른 이동 속도
+        // ===============================
+
+        float finalMoveSpeed =
+            moveSpeed;
+
 
         if (stats != null)
         {
-            finalMoveSpeed *= stats.MoveSpeedMultiplier;
+            finalMoveSpeed *=
+                stats.MoveSpeedMultiplier;
         }
+
 
         transform.position +=
             direction *
             finalMoveSpeed *
             Time.deltaTime;
 
+
         float distance =
             Vector3.Distance(
                 transform.position,
                 target.position);
 
+
         if (distance < 0.05f)
         {
             currentPointIndex++;
 
-            if (currentPointIndex >= currentPath.PointCount)
+
+            if (currentPointIndex >=
+                currentPath.PointCount)
             {
                 if (currentPath.loop)
                 {
@@ -175,33 +282,68 @@ public class EmployeeMover : MonoBehaviour
         }
     }
 
+
+    // =====================================================
+    // 회전
+    // =====================================================
+
     private void Rotate()
     {
-        Transform target = currentPath.GetPoint(currentPointIndex);
+        if (currentPath == null)
+            return;
+
+
+        if (currentPointIndex < 0 ||
+            currentPointIndex >=
+            currentPath.PointCount)
+            return;
+
+
+        Transform target =
+            currentPath.GetPoint(
+                currentPointIndex);
+
 
         if (target == null)
             return;
 
-        Vector3 direction = target.position - transform.position;
+
+        Vector3 direction =
+            target.position -
+            transform.position;
+
 
         // 위아래 회전 방지
         direction.y = 0f;
 
-        // 너무 가까우면 회전하지 않음
-        if (direction.sqrMagnitude < 0.0001f)
+
+        if (direction.sqrMagnitude <
+            0.0001f)
             return;
 
-        Quaternion targetRotation = Quaternion.LookRotation(direction);
 
-        transform.rotation = Quaternion.Slerp(
-            transform.rotation,
-            targetRotation,
-            rotationSpeed * Time.deltaTime);
+        Quaternion targetRotation =
+            Quaternion.LookRotation(
+                direction);
+
+
+        transform.rotation =
+            Quaternion.Slerp(
+                transform.rotation,
+                targetRotation,
+                rotationSpeed *
+                Time.deltaTime);
     }
+
+
+    // =====================================================
+    // 경로 종료
+    // =====================================================
 
     public void Stop()
     {
         IsMoving = false;
+
 
         switch (State)
         {
@@ -210,52 +352,46 @@ public class EmployeeMover : MonoBehaviour
                 State =
                     EmployeeState.Working;
 
-                // 첫 WorkBox 생산 타이머 시작
+
+                // 첫 생산 타이머 시작
                 workTimer =
                     GetWorkTime();
 
                 break;
 
+
             case EmployeeState.WalkingHome:
 
-                State = EmployeeState.Idle;
+                State =
+                    EmployeeState.Idle;
 
-                currentWorking = null;
-                currentPath = null;
 
-                workPath = null;
-                returnPath = null;
+                currentWorking =
+                    null;
 
-                currentWorkType = WorkType.None;
+                currentPath =
+                    null;
+
+                workPath =
+                    null;
+
+                returnPath =
+                    null;
+
+                currentWorkType =
+                    WorkType.None;
 
                 break;
         }
 
+
         OnPathFinished?.Invoke();
     }
 
-    private void OnDrawGizmosSelected()
-    {
-        if (!drawTarget)
-            return;
 
-        if (currentPath == null)
-            return;
-
-        if (!IsMoving)
-            return;
-
-        Transform target = currentPath.GetPoint(currentPointIndex);
-
-        if (target == null)
-            return;
-
-        Gizmos.color = Color.red;
-
-        Gizmos.DrawLine(
-            transform.position,
-            target.position);
-    }
+    // =====================================================
+    // 작업 시간 계산
+    // =====================================================
 
     private float GetWorkTime()
     {
@@ -267,8 +403,6 @@ public class EmployeeMover : MonoBehaviour
             currentWorking.workTime;
 
 
-        // EmployeeStats가 없다면
-        // 기본 작업 시간 그대로 사용
         if (stats == null)
             return baseTime;
 
@@ -278,9 +412,13 @@ public class EmployeeMover : MonoBehaviour
             stats.WorkTimeMultiplier;
     }
 
+
+    // =====================================================
+    // 작업 성공률 판정
+    // =====================================================
+
     private bool RollWorkSuccess()
     {
-        // Stats가 없으면 임시로 무조건 성공
         if (stats == null)
             return true;
 
@@ -294,14 +432,24 @@ public class EmployeeMover : MonoBehaviour
             stats.WorkSuccessChance;
     }
 
+
+    // =====================================================
+    // 박스 하나 생산
+    // =====================================================
+
     private void ProduceOneBox()
     {
         if (currentWorking == null)
+        {
+            FinishWork();
+
             return;
+        }
 
 
         WorkBoxProducer producer =
-            currentWorking.workBoxProducer;
+            currentWorking
+                .workBoxProducer;
 
 
         if (producer == null)
@@ -310,6 +458,7 @@ public class EmployeeMover : MonoBehaviour
                 currentWorking.gameObject.name +
                 " : WorkBoxProducer가 연결되어 있지 않습니다.");
 
+
             FinishWork();
 
             return;
@@ -317,17 +466,16 @@ public class EmployeeMover : MonoBehaviour
 
 
         // 이미 최대 생산량이면 종료
-        if (producer.IsFull)
+        if (producer.IsProductionComplete)
         {
             FinishWork();
-
             return;
         }
 
 
-        // =========================================
-        // 성공률 판정
-        // =========================================
+        // ===============================
+        // 작업 성공률 판정
+        // ===============================
 
         bool success =
             RollWorkSuccess();
@@ -335,28 +483,33 @@ public class EmployeeMover : MonoBehaviour
 
         // 성공 → WorkBox
         // 실패 → FallBox
-        producer.Produce(success);
+        producer.Produce(
+            success);
 
 
-        // =========================================
-        // 최대 개수 도달 확인
-        // =========================================
+        // ===============================
+        // 최대 생산량 도달
+        // ===============================
 
-        if (producer.IsFull)
+        if (producer.IsProductionComplete)
         {
             FinishWork();
-
             return;
         }
 
 
-        // =========================================
-        // 다음 박스를 위한 타이머 재시작
-        // =========================================
+        // ===============================
+        // 다음 생산까지 다시 대기
+        // ===============================
 
         workTimer =
             GetWorkTime();
     }
+
+
+    // =====================================================
+    // 작업 종료
+    // =====================================================
 
     private void FinishWork()
     {
@@ -367,21 +520,72 @@ public class EmployeeMover : MonoBehaviour
         if (returnPath != null &&
             returnPath.PointCount > 0)
         {
-            MoveAlongPath(returnPath);
+            MoveAlongPath(
+                returnPath);
         }
         else
         {
-            // 복귀 경로가 없으면 바로 Idle
             State =
                 EmployeeState.Idle;
 
-            currentWorking = null;
 
-            workPath = null;
-            returnPath = null;
+            currentWorking =
+                null;
+
+            currentPath =
+                null;
+
+            workPath =
+                null;
+
+            returnPath =
+                null;
 
             currentWorkType =
                 WorkType.None;
         }
+    }
+
+
+    // =====================================================
+    // Gizmo
+    // =====================================================
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!drawTarget)
+            return;
+
+
+        if (currentPath == null)
+            return;
+
+
+        if (!IsMoving)
+            return;
+
+
+        if (currentPointIndex < 0 ||
+            currentPointIndex >=
+            currentPath.PointCount)
+            return;
+
+
+        Transform target =
+            currentPath.GetPoint(
+                currentPointIndex);
+
+
+        if (target == null)
+            return;
+
+
+        Gizmos.color =
+            Color.red;
+
+
+        Gizmos.DrawLine(
+            transform.position,
+            target.position);
     }
 }
