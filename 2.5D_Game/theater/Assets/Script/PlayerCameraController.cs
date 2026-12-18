@@ -2,174 +2,107 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.EventSystems;
 
-[DisallowMultipleComponent]
-[RequireComponent(typeof(Camera))]
+[DisallowMultipleComponent, RequireComponent(typeof(Camera))]
 public sealed class PlayerCameraController : MonoBehaviour
 {
     [Header("Zoom Settings")]
-    [SerializeField, Range(1f, 179f)]
-    private float minFOV = 15f;
-
-    [SerializeField, Range(1f, 179f)]
-    private float maxFOV = 80f;
-
-    [SerializeField, Min(0.1f)]
-    private float zoomSpeed = 5f;
+    [SerializeField, Range(1f, 179f)] private float minFOV = 15f;
+    [SerializeField, Range(1f, 179f)] private float maxFOV = 80f;
+    [SerializeField, Min(0.1f)] private float zoomSpeed = 5f;
 
     [Header("Move Settings")]
-    [SerializeField, Min(0.01f)]
-    private float dragSpeed = 1f;
-
-    [Tooltip("캐릭터가 위치한 월드 Z축 좌표")]
-    [SerializeField]
+    [SerializeField, Min(0.01f)] private float dragSpeed = 1f;
+    [SerializeField, Tooltip("캐릭터가 서 있는 월드 Z 좌표")]
     private float targetZ = 0f;
 
+    [Header("Ground Limit")]
+    [SerializeField, Tooltip("평평한 바닥의 Box Collider를 연결하세요.")]
+    private BoxCollider groundCollider;
+    [SerializeField, Min(0.01f), Tooltip("바닥 윗면과 카메라의 근거리 클리핑 평면 사이의 최소 간격")]
+    private float groundPadding = 0.1f;
+
     [Header("UI Settings")]
-    [SerializeField]
-    private bool ignoreUI = true;
+    [SerializeField] private bool ignoreUI = true;
 
     private Camera cam;
-
     private bool dragging;
     private Vector2 previous;
-
     private float fixedZ;
 
     private void Awake()
     {
         cam = GetComponent<Camera>();
-
-        // Perspective 모드 설정
         cam.orthographic = false;
-
-        cam.fieldOfView = Mathf.Clamp(
-            cam.fieldOfView,
-            minFOV,
-            maxFOV
-        );
-
-        // 최초 카메라 Z축 위치 저장
+        cam.fieldOfView = Mathf.Clamp(cam.fieldOfView, minFOV, maxFOV);
         fixedZ = transform.position.z;
+        if (!groundCollider || !groundCollider.enabled || !groundCollider.gameObject.activeInHierarchy)
+            Debug.LogWarning("카메라 높이 제한을 위해 활성화된 바닥 Box Collider를 Ground Collider에 연결하세요.", this);
+        ApplyGroundLimit();
     }
 
-    private void OnValidate()
-    {
-        maxFOV = Mathf.Max(minFOV, maxFOV);
-    }
-
-    private void OnDisable()
-    {
-        dragging = false;
-    }
-
-    private void OnApplicationFocus(bool focused)
-    {
-        dragging = false;
-    }
+    private void OnValidate() => maxFOV = Mathf.Max(minFOV, maxFOV);
+    private void OnDisable() => dragging = false;
+    private void OnApplicationFocus(bool focused) => dragging = false;
 
     private void LateUpdate()
     {
         Mouse mouse = Mouse.current;
-
-        if (mouse == null ||
-            !Application.isFocused ||
-            cam.pixelHeight <= 0)
-        {
+        if (mouse != null && Application.isFocused && cam.pixelHeight > 0)
+            HandleInput(mouse);
+        else
             dragging = false;
-            return;
-        }
 
-        Vector2 mousePosition = mouse.position.ReadValue();
+        // 휠로 시야각이 바뀌거나 입력이 없는 프레임에도 높이를 검사합니다.
+        ApplyGroundLimit();
+    }
 
-        bool allowed = cam.pixelRect.Contains(mousePosition) &&
-            !(ignoreUI &&
-              EventSystem.current != null &&
+    private void HandleInput(Mouse mouse)
+    {
+        Vector2 pos = mouse.position.ReadValue();
+        bool allowed = cam.pixelRect.Contains(pos) &&
+            !(ignoreUI && EventSystem.current != null &&
               EventSystem.current.IsPointerOverGameObject());
 
-        HandleZoom(mouse, allowed);
-        HandleDrag(mouse, mousePosition, allowed);
+        float wheel = mouse.scroll.ReadValue().y;
+        if (allowed && wheel != 0f)
+            cam.fieldOfView = Mathf.Clamp(cam.fieldOfView - Mathf.Sign(wheel) * zoomSpeed,
+                                          minFOV, maxFOV);
 
-        // Z축 위치 고정
-        Vector3 position = transform.position;
-        position.z = fixedZ;
-        transform.position = position;
-    }
-
-    private void HandleZoom(Mouse mouse, bool allowed)
-    {
-        if (!allowed)
-            return;
-
-        float scroll = mouse.scroll.ReadValue().y;
-
-        if (scroll == 0f)
-            return;
-
-        float targetFOV = cam.fieldOfView;
-
-        // 휠 위로 올리면 확대
-        if (scroll > 0f)
-        {
-            targetFOV -= zoomSpeed;
-        }
-        // 휠 아래로 내리면 축소
-        else
-        {
-            targetFOV += zoomSpeed;
-        }
-
-        cam.fieldOfView = Mathf.Clamp(
-            targetFOV,
-            minFOV,
-            maxFOV
-        );
-    }
-
-    private void HandleDrag(
-        Mouse mouse,
-        Vector2 mousePosition,
-        bool allowed)
-    {
         if (mouse.leftButton.wasPressedThisFrame)
         {
             dragging = allowed;
-            previous = mousePosition;
+            previous = pos;
         }
+        if (!mouse.leftButton.isPressed) dragging = false;
+        if (!dragging) return;
 
-        if (!mouse.leftButton.isPressed)
+        Plane plane = new Plane(Vector3.forward, new Vector3(0f, 0f, targetZ));
+        Ray from = cam.ScreenPointToRay(previous);
+        Ray to = cam.ScreenPointToRay(pos);
+        if (plane.Raycast(from, out float a) && plane.Raycast(to, out float b))
         {
-            dragging = false;
+            Vector3 move = (from.GetPoint(a) - to.GetPoint(b)) * dragSpeed;
+            transform.position += new Vector3(move.x, move.y, 0f);
         }
+        previous = pos;
+    }
 
-        if (!dragging)
-            return;
-
-        // 캐릭터가 위치한 XY 평면 생성
-        Plane dragPlane = new Plane(
-            Vector3.forward,
-            new Vector3(0f, 0f, targetZ)
-        );
-
-        Ray previousRay = cam.ScreenPointToRay(previous);
-        Ray currentRay = cam.ScreenPointToRay(mousePosition);
-
-        if (dragPlane.Raycast(previousRay, out float previousDistance) &&
-            dragPlane.Raycast(currentRay, out float currentDistance))
+    private void ApplyGroundLimit()
+    {
+        Vector3 pos = transform.position;
+        pos.z = fixedZ;
+        if (groundCollider && groundCollider.enabled && groundCollider.gameObject.activeInHierarchy)
         {
-            Vector3 previousWorld =
-                previousRay.GetPoint(previousDistance);
-
-            Vector3 currentWorld =
-                currentRay.GetPoint(currentDistance);
-
-            Vector3 movement =
-                (previousWorld - currentWorld) * dragSpeed;
-
-            movement.z = 0f;
-
-            transform.position += movement;
+            // 카메라 중심과 Near Clip Plane 네 모서리 중 가장 낮은 점을 보호합니다.
+            float lowestY = pos.y;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 corner = new Vector3(i % 2, i / 2, cam.nearClipPlane);
+                lowestY = Mathf.Min(lowestY, cam.ViewportToWorldPoint(corner).y);
+            }
+            float floorY = groundCollider.bounds.max.y + groundPadding;
+            pos.y += Mathf.Max(0f, floorY - lowestY);
         }
-
-        previous = mousePosition;
+        transform.position = pos;
     }
 }
