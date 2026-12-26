@@ -6,103 +6,204 @@ using UnityEngine.EventSystems;
 public sealed class PlayerCameraController : MonoBehaviour
 {
     [Header("Zoom Settings")]
-    [SerializeField, Range(1f, 179f)] private float minFOV = 15f;
-    [SerializeField, Range(1f, 179f)] private float maxFOV = 80f;
-    [SerializeField, Min(0.1f)] private float zoomSpeed = 5f;
+    [SerializeField, Range(1f, 179f)] private float fixedFOV = 60f;
+    [SerializeField, Min(0.01f)] private float zoomMoveStep = 1.5f;
 
     [Header("Move Settings")]
     [SerializeField, Min(0.01f)] private float dragSpeed = 1f;
-    [SerializeField, Tooltip("캐릭터가 서 있는 월드 Z 좌표")]
-    private float targetZ = 0f;
+    [SerializeField, Min(0.1f)] private float panReferenceDistance = 15f;
+
+    [Header("Rotation Settings")]
+    [SerializeField, Min(0.01f)] private float rotationSensitivity = 0.2f;
+    [SerializeField, Range(0f, 89f)] private float maxLookUp = 75f;
+    [SerializeField, Range(0f, 89f)] private float maxLookDown = 80f;
 
     [Header("Ground Limit")]
-    [SerializeField, Tooltip("평평한 바닥의 Box Collider를 연결하세요.")]
-    private BoxCollider groundCollider;
-    [SerializeField, Min(0.01f), Tooltip("바닥 윗면과 카메라의 근거리 클리핑 평면 사이의 최소 간격")]
-    private float groundPadding = 0.1f;
+    [SerializeField] private BoxCollider groundCollider;
+    [SerializeField, Min(0.01f)] private float groundPadding = 0.1f;
 
     [Header("UI Settings")]
     [SerializeField] private bool ignoreUI = true;
 
     private Camera cam;
-    private bool dragging;
-    private Vector2 previous;
-    private float fixedZ;
+    private bool panning;
+    private bool rotating;
+    private Vector2 previousMousePosition;
+    private float yaw;
+    private float pitch;
+
+    private bool HasGround =>
+        groundCollider != null &&
+        groundCollider.enabled &&
+        groundCollider.gameObject.activeInHierarchy;
 
     private void Awake()
     {
         cam = GetComponent<Camera>();
         cam.orthographic = false;
-        cam.fieldOfView = Mathf.Clamp(cam.fieldOfView, minFOV, maxFOV);
-        fixedZ = transform.position.z;
-        if (!groundCollider || !groundCollider.enabled || !groundCollider.gameObject.activeInHierarchy)
-            Debug.LogWarning("카메라 높이 제한을 위해 활성화된 바닥 Box Collider를 Ground Collider에 연결하세요.", this);
+        cam.fieldOfView = fixedFOV;
+
+        yaw = transform.eulerAngles.y;
+        pitch = Mathf.Clamp(
+            Mathf.DeltaAngle(0f, transform.eulerAngles.x),
+            -maxLookUp, maxLookDown
+        );
+
+        ApplyRotation();
+
+        if (!HasGround)
+            Debug.LogWarning("Ground Collider에 맵 바닥의 Box Collider를 연결하세요.", this);
+
         ApplyGroundLimit();
     }
 
-    private void OnValidate() => maxFOV = Mathf.Max(minFOV, maxFOV);
-    private void OnDisable() => dragging = false;
-    private void OnApplicationFocus(bool focused) => dragging = false;
+    private void OnDisable() => ResetDrag();
+    private void OnApplicationFocus(bool focused) => ResetDrag();
+
+    private void ResetDrag()
+    {
+        panning = false;
+        rotating = false;
+    }
 
     private void LateUpdate()
     {
         Mouse mouse = Mouse.current;
+
         if (mouse != null && Application.isFocused && cam.pixelHeight > 0)
             HandleInput(mouse);
         else
-            dragging = false;
+            ResetDrag();
 
-        // 휠로 시야각이 바뀌거나 입력이 없는 프레임에도 높이를 검사합니다.
         ApplyGroundLimit();
     }
 
     private void HandleInput(Mouse mouse)
     {
-        Vector2 pos = mouse.position.ReadValue();
-        bool allowed = cam.pixelRect.Contains(pos) &&
+        Vector2 position = mouse.position.ReadValue();
+
+        bool allowed = cam.pixelRect.Contains(position) &&
             !(ignoreUI && EventSystem.current != null &&
               EventSystem.current.IsPointerOverGameObject());
 
-        float wheel = mouse.scroll.ReadValue().y;
-        if (allowed && wheel != 0f)
-            cam.fieldOfView = Mathf.Clamp(cam.fieldOfView - Mathf.Sign(wheel) * zoomSpeed,
-                                          minFOV, maxFOV);
+        // 우클릭 회전이 좌클릭 이동보다 우선합니다.
+        if (mouse.rightButton.wasPressedThisFrame)
+        {
+            rotating = allowed;
+            if (rotating)
+            {
+                panning = false;
+                previousMousePosition = position;
+            }
+        }
+
+        if (!mouse.rightButton.isPressed)
+            rotating = false;
 
         if (mouse.leftButton.wasPressedThisFrame)
         {
-            dragging = allowed;
-            previous = pos;
+            panning = allowed && !mouse.rightButton.isPressed;
+            if (panning)
+                previousMousePosition = position;
         }
-        if (!mouse.leftButton.isPressed) dragging = false;
-        if (!dragging) return;
 
-        Plane plane = new Plane(Vector3.forward, new Vector3(0f, 0f, targetZ));
-        Ray from = cam.ScreenPointToRay(previous);
-        Ray to = cam.ScreenPointToRay(pos);
-        if (plane.Raycast(from, out float a) && plane.Raycast(to, out float b))
+        if (!mouse.leftButton.isPressed)
+            panning = false;
+
+        if (rotating)
         {
-            Vector3 move = (from.GetPoint(a) - to.GetPoint(b)) * dragSpeed;
-            transform.position += new Vector3(move.x, move.y, 0f);
+            Rotate(position - previousMousePosition);
         }
-        previous = pos;
+        else if (panning)
+        {
+            Pan(position - previousMousePosition);
+        }
+
+        previousMousePosition = position;
+
+        // 회전/이동 직후 바닥을 보호한 다음 줌을 처리합니다.
+        ApplyGroundLimit();
+
+        float wheel = mouse.scroll.ReadValue().y;
+        if (allowed && !Mathf.Approximately(wheel, 0f))
+            Dolly(Mathf.Sign(wheel) * zoomMoveStep);
+    }
+
+    private void Rotate(Vector2 delta)
+    {
+        // 오른쪽 드래그: 오른쪽 회전
+        yaw = Mathf.Repeat(yaw + delta.x * rotationSensitivity, 360f);
+
+        // 위쪽 드래그: 위를 바라봄 / 아래쪽 드래그: 아래를 바라봄
+        pitch = Mathf.Clamp(
+            pitch - delta.y * rotationSensitivity,
+            -maxLookUp, maxLookDown
+        );
+
+        ApplyRotation();
+    }
+
+    private void ApplyRotation()
+    {
+        transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+    }
+
+    private void Pan(Vector2 delta)
+    {
+        // 현재 카메라 화면의 가로/세로 방향으로 드래그합니다.
+        float worldPerPixel =
+            2f * panReferenceDistance *
+            Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) /
+            cam.pixelHeight;
+
+        Vector3 movement =
+            -transform.right * delta.x -
+            transform.up * delta.y;
+
+        transform.position += movement * (worldPerPixel * dragSpeed);
+    }
+
+    private void Dolly(float distance)
+    {
+        // FOV가 아닌 실제 카메라 위치를 변경합니다.
+        Vector3 movement = transform.forward * distance;
+
+        if (HasGround && movement.y < 0f)
+        {
+            // 바닥에 닿으면 이동 방향 전체를 제한합니다.
+            // Y만 강제로 올려 카메라가 옆으로 밀리는 현상을 방지합니다.
+            float floorY = groundCollider.bounds.max.y + groundPadding;
+            float clearance = Mathf.Max(0f, GetLowestCameraY() - floorY);
+            float fraction = Mathf.Clamp01(clearance / -movement.y);
+            movement *= fraction;
+        }
+
+        transform.position += movement;
+    }
+
+    private float GetLowestCameraY()
+    {
+        // 카메라 위치와 Near Clip Plane의 네 모서리를 보호합니다.
+        float lowestY = transform.position.y;
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 corner = new Vector3(i % 2, i / 2, cam.nearClipPlane);
+            lowestY = Mathf.Min(lowestY, cam.ViewportToWorldPoint(corner).y);
+        }
+
+        return lowestY;
     }
 
     private void ApplyGroundLimit()
     {
-        Vector3 pos = transform.position;
-        pos.z = fixedZ;
-        if (groundCollider && groundCollider.enabled && groundCollider.gameObject.activeInHierarchy)
-        {
-            // 카메라 중심과 Near Clip Plane 네 모서리 중 가장 낮은 점을 보호합니다.
-            float lowestY = pos.y;
-            for (int i = 0; i < 4; i++)
-            {
-                Vector3 corner = new Vector3(i % 2, i / 2, cam.nearClipPlane);
-                lowestY = Mathf.Min(lowestY, cam.ViewportToWorldPoint(corner).y);
-            }
-            float floorY = groundCollider.bounds.max.y + groundPadding;
-            pos.y += Mathf.Max(0f, floorY - lowestY);
-        }
-        transform.position = pos;
+        if (!HasGround)
+            return;
+
+        float floorY = groundCollider.bounds.max.y + groundPadding;
+        float correction = Mathf.Max(0f, floorY - GetLowestCameraY());
+
+        if (correction > 0f)
+            transform.position += Vector3.up * correction;
     }
 }
